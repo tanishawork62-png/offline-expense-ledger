@@ -1,0 +1,139 @@
+<!doctype html>
+<html>
+  <body>
+    <h2>Expense & Budget Ledger</h2>
+    <input id="titleInput" placeholder="Item (e.g. Chai)" />
+    <input id="amountInput" type="number" placeholder="Amount (e.g. 50)" />
+    <select id="categoryInput">
+      <option value="Food">Food</option>
+      <option value="Travel">Travel</option>
+      <option value="Bills">Bills</option>
+      <option value="Other">Other</option>
+    </select>
+    <button type="button" onclick="addExpense()">Add</button>
+    <button type="button" onclick="undoLast()">Undo Last</button>
+    <button type="button" onclick="exportCSV()">Export CSV</button>
+    <button type="button" onclick="clearAll()">Clear All</button>
+
+    <br /><br />
+    <label for="filterSelect">Filter:</label>
+    <select id="filterSelect" onchange="render()">
+      <option value="ALL">All</option>
+      <option value="Food">Food</option>
+      <option value="Travel">Travel</option>
+      <option value="Bills">Bills</option>
+      <option value="Other">Other</option>
+    </select>
+
+    <h3 id="totalOut">Total: ₹0</h3>
+    <p id="summaryOut"></p>
+    <ul id="listOut"></ul>
+
+    <script>
+      const STORAGE_KEY = "expenses_v2";
+      let expenses = [];
+
+      function loadExpenses() {
+        try {
+          const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+          if (!Array.isArray(parsed)) return [];
+          return parsed.filter(
+            (i) => i && typeof i.title === "string" && typeof i.amount === "number" && i.amount > 0
+          );
+        } catch (e) {
+          return [];
+        }
+      }
+
+      function saveExpenses() {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(expenses));
+      }
+
+      function addExpense() {
+        const titleBox = document.getElementById("titleInput");
+        const amountBox = document.getElementById("amountInput");
+        const catBox = document.getElementById("categoryInput");
+        const title = titleBox.value.trim();
+        const amount = Number(amountBox.value);
+        if (!title || !Number.isFinite(amount) || amount <= 0) return alert("Valid entry daalo");
+
+        expenses.push({ title, amount, category: catBox.value || "Other" });
+        saveExpenses();
+        titleBox.value = "";
+        amountBox.value = "";
+        render();
+      }
+
+      function undoLast() {
+        if (!expenses.length) return;
+        expenses.pop();
+        saveExpenses();
+        render();
+      }
+
+      function clearAll() {
+        if (!expenses.length || !confirm("Sab delete karna hai?")) return;
+        expenses = [];
+        saveExpenses();
+        render();
+      }
+
+      function csvCell(v) {
+        return '"' + String(v ?? "").replace(/"/g, '""') + '"';
+      }
+
+      function exportCSV() {
+        if (!expenses.length) return alert("Koi entry nahi hai");
+        let csv = "Title,Category,Amount\n";
+        for (const e of expenses) {
+          csv += [csvCell(e.title), csvCell(e.category || "Other"), e.amount].join(",") + "\n";
+        }
+        const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "expenses.csv";
+        a.click();
+        URL.revokeObjectURL(url);
+      }
+
+      function render() {
+        const filter = document.getElementById("filterSelect").value;
+        const listOut = document.getElementById("listOut");
+        const totalOut = document.getElementById("totalOut");
+        const summaryOut = document.getElementById("summaryOut");
+        listOut.innerHTML = "";
+        let total = 0;
+        const cats = {};
+
+        expenses.forEach((e, idx) => {
+          const cat = e.category || "Other";
+          cats[cat] = (cats[cat] || 0) + e.amount;
+          if (filter !== "ALL" && cat !== filter) return;
+          total += e.amount;
+
+          const li = document.createElement("li");
+          li.textContent = `${e.title} [${cat}] - ₹${e.amount} `;
+          const del = document.createElement("button");
+          del.type = "button";
+          del.textContent = "Delete";
+          del.onclick = () => {
+            expenses.splice(idx, 1);
+            saveExpenses();
+            render();
+          };
+          li.appendChild(del);
+          listOut.appendChild(li);
+        });
+
+        totalOut.textContent = filter === "ALL" ? `Total: ₹${total}` : `Total (${filter}): ₹${total}`;
+        summaryOut.textContent = Object.keys(cats).length
+          ? "Breakdown: " + Object.entries(cats).map(([k, v]) => `${k}: ₹${v}`).join(" | ")
+          : "";
+      }
+
+      expenses = loadExpenses();
+      render();
+    </script>
+  </body>
+</html>
